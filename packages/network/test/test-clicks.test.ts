@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { sign } from '@kiqro/core';
 import { getAccountId, getBalance, schema, type Db } from '@kiqro/db';
 import { resetTestDb, setupTestDb } from '@kiqro/db/testing';
-import { createAdminUser, rotatePostbackSecret, type AdminUser } from '../src/admin/index.ts';
+import { createAdminUser, removePostbackSecret, rotatePostbackSecret, type AdminUser } from '../src/admin/index.ts';
 import { ADVERTISER_TEST_CLICKS_PER_DAY, createAdvertiserTestClick, createDemoSetup, createTestClick, handlePostback, listTestClicks, reverseConversion, TEST_PLACEMENT_ID } from '../src/index.ts';
 
 let db: Db;
@@ -106,5 +106,20 @@ describe('postback signing secret', () => {
     const audit = await db.select({ action: schema.auditLog.action }).from(schema.auditLog).where(eq(schema.auditLog.entityId, s.advertiserId));
     expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(['advertiser.postback_secret_created', 'advertiser.postback_secret_rotated']));
     await expect(rotatePostbackSecret(db, await staff('viewer'), s.advertiserId)).rejects.toThrow();
+  });
+
+  it('can be removed so unsigned postbacks are accepted again', async () => {
+    const s = await createDemoSetup(db);
+    const actor = await staff();
+    await rotatePostbackSecret(db, actor, s.advertiserId);
+    await expect(removePostbackSecret(db, await staff('viewer'), s.advertiserId)).rejects.toThrow();
+    await removePostbackSecret(db, actor, s.advertiserId);
+
+    const org = (await db.query.organizations.findFirst({ where: eq(schema.organizations.id, s.advertiserId) }))!;
+    expect(org.postbackSecret).toBeNull();
+    const clickId = await createTestClick(db, actor, s.campaignId, T0);
+    expect(await handlePostback(db, { advertiserKey: s.postbackKey, query: { click_id: clickId, event: 'install' }, url: '/', ip: null, now: at(60) })).toMatchObject({ outcome: 'approved' });
+    const audit = await db.select({ action: schema.auditLog.action }).from(schema.auditLog).where(eq(schema.auditLog.entityId, s.advertiserId));
+    expect(audit.map((a) => a.action)).toContain('advertiser.postback_secret_removed');
   });
 });

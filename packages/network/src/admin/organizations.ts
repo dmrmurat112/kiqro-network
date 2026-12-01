@@ -72,6 +72,21 @@ export async function rotatePostbackSecret(db: Db, actor: AdminUser, orgId: stri
   });
 }
 
+/**
+ * Turns signing off: postbacks are then accepted without `sig`. For advertisers whose MMP
+ * (e.g. Tenjin) cannot compute our HMAC; the secret is deleted, not kept for later.
+ */
+export async function removePostbackSecret(db: Db, actor: AdminUser, orgId: string): Promise<void> {
+  requirePermission(actor, 'manage_campaigns');
+  await db.transaction(async (tx) => {
+    const org = await tx.query.organizations.findFirst({ where: eq(organizations.id, orgId) });
+    if (org?.type !== 'advertiser') throw new AdminError('Reklamveren bulunamadı.');
+    if (!org.postbackSecret) return;
+    await tx.update(organizations).set({ postbackSecret: null }).where(eq(organizations.id, orgId));
+    await audit(tx, actor.id, 'advertiser.postback_secret_removed', 'organization', orgId);
+  });
+}
+
 /** Organizations of one type with their ledger balance (advertiser balance or publisher payable). */
 export async function listOrganizations(db: Db, type: 'advertiser' | 'publisher') {
   const kind = type === 'advertiser' ? 'advertiser_balance' : 'publisher_payable';

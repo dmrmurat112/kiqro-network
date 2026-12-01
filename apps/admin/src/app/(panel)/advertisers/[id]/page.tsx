@@ -7,7 +7,7 @@ import { ActionForm } from '@/components/ActionForm';
 import { Badge } from '@/components/Badge';
 import { db } from '@/lib/db';
 import { dateTime, PAYMENT_METHOD_LABELS, usd } from '@/lib/format';
-import { createAdvertiserUserAction, createProductAction, creditTermsAction, resendInviteAction, resetAdvertiserTotpAction, rotateSecretAction, topUpAction } from '../actions';
+import { createAdvertiserUserAction, createProductAction, creditTermsAction, resendInviteAction, removeSecretAction, resetAdvertiserTotpAction, rotateSecretAction, topUpAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,6 +66,15 @@ export default async function AdvertiserPage({ params }: { params: Promise<{ id:
                 : 'Bundan sonra imzasız postback’ler reddedilir. Reklamveren imza göndermeye hazır mı?'
             }
           />
+          {org.postbackSecret && (
+            <ActionForm
+              action={removeSecretAction.bind(null, id)}
+              submitLabel="İmza zorunluluğunu kaldır"
+              buttonClass="secondary small"
+              className="row"
+              confirm="Gizli anahtar silinir ve postback’ler imzasız da kabul edilir (Tenjin gibi imza hesaplayamayan MMP’ler için). Emin misiniz?"
+            />
+          )}
           <p className="muted">Geri alma süresi: {org.reversalWindowDays} gün · Fatura: {org.billingEntity === 'kiqro_inc' ? 'Kiqro Inc.' : 'Kiqro Oy'} / {org.invoiceCurrency}</p>
         </div>
 
