@@ -64,8 +64,8 @@ services:
     runtime: docker
     region: frankfurt
     plan: standard
-    # Two instances: a deploy or crash of one never stops clicks and postbacks.
-    numInstances: 2
+    # One instance while traffic is low (cost). Raise to 2 so a deploy or crash never stops clicks.
+    numInstances: 1
     branch: production
     dockerfilePath: ./infra/docker/node.Dockerfile
     dockerContext: .
@@ -103,7 +103,7 @@ services:
     name: kiqro-prod-advertise
     runtime: docker
     region: frankfurt
-    plan: standard
+    plan: starter
     branch: production
     dockerfilePath: ./infra/docker/next.Dockerfile
     dockerContext: .
