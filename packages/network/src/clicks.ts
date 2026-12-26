@@ -112,6 +112,7 @@ export async function handleClick(db: Db, input: ClickInput): Promise<ClickResul
       subIds,
       ipRisk: screening.ipRisk,
       publisherRisk,
+      userShareBps: campaign.userShareBps,
       createdAt: now,
     });
   }

@@ -160,7 +160,7 @@ async function evaluatePostback(db: Db, input: PostbackInput, rawId: string, now
       reasons: [...rejectReasons, ...holdReasons, ...(isTest ? ['test_click'] : [])],
       advertiserPrice,
       publisherPayout,
-      userRewardPoints: await rewardPoints(tx, placement, publisherPayout, click.createdAt),
+      userRewardPoints: await rewardPoints(tx, placement, publisherPayout, click),
       eventAt,
       postbackRawId: rawId,
       createdAt: now,

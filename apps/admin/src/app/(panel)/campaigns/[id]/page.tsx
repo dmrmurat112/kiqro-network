@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { listTestClicks } from '@kiqro/network';
-import { getCampaignForm } from '@kiqro/network/admin';
+import { getCampaignForm, placementUserShare } from '@kiqro/network/admin';
 import { ActionForm } from '@/components/ActionForm';
 import { Badge } from '@/components/Badge';
 import { db } from '@/lib/db';
 import { dateTime, usd } from '@/lib/format';
-import { approveCampaignAction, createTestClickAction, duplicateCampaignAction, returnCampaignAction, setStatusAction, updateCampaignAction } from '../actions';
+import { approveCampaignAction, createTestClickAction, duplicateCampaignAction, returnCampaignAction, setStatusAction, setUserShareAction, updateCampaignAction } from '../actions';
 import { CampaignForm } from '../CampaignForm';
 
 export const dynamic = 'force-dynamic';
@@ -26,10 +26,11 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   const data = await getCampaignForm(db, id);
   if (!data) notFound();
   const { campaign, form, hasClicks, spend } = data;
-  const [product, advertiser, testClicks] = await Promise.all([
+  const [product, advertiser, testClicks, sharedPlacements] = await Promise.all([
     db.query.products.findFirst({ where: (p, { eq }) => eq(p.id, campaign.productId), columns: { iconUrl: true, coverUrl: true } }),
     db.query.organizations.findFirst({ where: (o, { eq }) => eq(o.id, campaign.orgId), columns: { postbackKey: true, postbackSecret: true } }),
     listTestClicks(db, { campaignId: id }),
+    db.query.placements.findMany({ where: (p, { and, eq, isNotNull }) => and(eq(p.status, 'active'), isNotNull(p.fullPointsPerUsd)), columns: { id: true, name: true, pointsPerUsd: true, fullPointsPerUsd: true } }),
   ]);
   const trackingBase = process.env.TRACKING_BASE_URL ?? 'https://track.kiqronetwork.com';
 
@@ -146,6 +147,34 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
               ))}
             </tbody>
           </table>
+        )}
+      </div>
+      <div className="card">
+        <h2>Kullanıcıya yansıtılan pay</h2>
+        <p className="muted">
+          Yayıncının bu kampanyadan kazandığının yüzde kaçı kullanıcıya puan olarak verilsin? Boş bırakılırsa yayıncının normal kuru geçerlidir. %100 seçilirse yayıncıya bu görevden kâr
+          kalmaz. Reklamverenin ödediği fiyat değişmez; değişiklik yalnızca yeni tıklamalara uygulanır.
+        </p>
+        <ActionForm action={setUserShareAction.bind(null, id)} submitLabel="Payı kaydet">
+          <div className="fields">
+            <label>
+              Kullanıcı payı %
+              <input key={campaign.userShareBps ?? 'normal'} name="userSharePercent" defaultValue={campaign.userShareBps === null ? '' : String(campaign.userShareBps / 100)} placeholder="Normal kur" inputMode="decimal" />
+            </label>
+          </div>
+        </ActionForm>
+        {sharedPlacements.length > 0 ? (
+          <p>
+            {sharedPlacements.map((p) => (
+              <span key={p.id} style={{ display: 'block' }}>
+                <b>{p.name}</b>: normalde %{placementUserShare(p)}, bu kampanyada %{campaign.userShareBps === null ? placementUserShare(p) : campaign.userShareBps / 100}
+              </span>
+            ))}
+          </p>
+        ) : (
+          <p className="notice info">
+            Bu ayarın çalışması için önce <Link href="/publishers">yayıncının sayfasında</Link> normalde kullanıcıya yansıyan yüzdeyi girin (ör. Kiqro için 40).
+          </p>
         )}
       </div>
       <CampaignForm action={updateCampaignAction.bind(null, id)} submitLabel="Değişiklikleri kaydet" initial={form} tasksLocked={hasClicks} />

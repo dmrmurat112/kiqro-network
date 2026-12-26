@@ -1,5 +1,5 @@
 import { and, desc, eq, gt, gte, inArray, lt, lte, sql } from 'drizzle-orm';
-import { fillMacros, formatMicros, sign, toPoints } from '@kiqro/core';
+import { applyBps, fillMacros, formatMicros, sign, toPoints } from '@kiqro/core';
 import { newId, schema, type Db, type DbOrTx } from '@kiqro/db';
 import { z } from 'zod';
 import type { AdvertiserSession } from '../advertiser/auth.ts';
@@ -47,13 +47,29 @@ export async function activeSale(db: DbOrTx, placementId: string, now = new Date
   });
 }
 
+type RewardRates = { pointsPerUsd: string; fullPointsPerUsd: string | null };
+
 /**
- * Points a user earns for a publisher payout: the placement's exchange rate, times the
- * multiplier of the currency sale that ran when the user clicked the offer.
+ * Points for a publisher payout before any currency sale. A campaign's own user share replaces
+ * the placement's normal rate, but only where Kiqro has set what one USD is really worth in points.
  */
-export async function rewardPoints(db: DbOrTx, placement: { id: string; pointsPerUsd: string }, publisherPayout: bigint, clickedAt: Date): Promise<bigint> {
-  const base = toPoints(publisherPayout, placement.pointsPerUsd);
-  const bps = await saleMultiplierAt(db, placement.id, clickedAt);
+export function basePoints(placement: RewardRates, publisherPayout: bigint, userShareBps: number | null): bigint {
+  if (userShareBps === null || placement.fullPointsPerUsd === null) return toPoints(publisherPayout, placement.pointsPerUsd);
+  return toPoints(applyBps(publisherPayout, userShareBps), placement.fullPointsPerUsd);
+}
+
+/**
+ * Points a user earns for a publisher payout: the rate and campaign user share promised at the
+ * click, times the multiplier of the currency sale that ran when the user clicked the offer.
+ */
+export async function rewardPoints(
+  db: DbOrTx,
+  placement: RewardRates & { id: string },
+  publisherPayout: bigint,
+  click: { createdAt: Date; userShareBps: number | null },
+): Promise<bigint> {
+  const base = basePoints(placement, publisherPayout, click.userShareBps);
+  const bps = await saleMultiplierAt(db, placement.id, click.createdAt);
   return multiplyPoints(base, bps);
 }
 

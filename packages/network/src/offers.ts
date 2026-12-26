@@ -1,9 +1,9 @@
 import { and, asc, eq, gte, inArray, sql } from 'drizzle-orm';
-import { applyBps, formatMicros, sign, toPoints, verify } from '@kiqro/core';
+import { applyBps, formatMicros, sign, verify } from '@kiqro/core';
 import { schema, type Db } from '@kiqro/db';
 import { acceptsNewUsers, priceFor } from './campaigns.ts';
 import { parseRisk, signedParts } from './clicks.ts';
-import { activeSale, isUserBanned, multiplyPoints, saleMultiplierAt } from './publisher/tools.ts';
+import { activeSale, basePoints, isUserBanned, multiplyPoints, saleMultiplierAt } from './publisher/tools.ts';
 
 const { campaignTasks, campaigns, clicks, conversions, placements, products } = schema;
 
@@ -143,12 +143,12 @@ export async function listOffers(db: Db, input: OffersInput): Promise<{ ok: true
 
   // What this user already did on this placement.
   const userClicks = await db
-    .select({ campaignId: clicks.campaignId, country: clicks.country, createdAt: clicks.createdAt })
+    .select({ campaignId: clicks.campaignId, country: clicks.country, createdAt: clicks.createdAt, userShareBps: clicks.userShareBps })
     .from(clicks)
     .where(and(eq(clicks.placementId, placement.id), eq(clicks.publisherUserId, input.publisherUserId)))
     .orderBy(asc(clicks.createdAt));
-  const firstClick = new Map<string, { country: string | null; at: Date }>();
-  for (const c of userClicks) if (!firstClick.has(c.campaignId)) firstClick.set(c.campaignId, { country: c.country, at: c.createdAt });
+  const firstClick = new Map<string, { country: string | null; at: Date; userShareBps: number | null }>();
+  for (const c of userClicks) if (!firstClick.has(c.campaignId)) firstClick.set(c.campaignId, { country: c.country, at: c.createdAt, userShareBps: c.userShareBps });
   const userConversions = await db
     .select({ taskId: conversions.taskId, status: conversions.status })
     .from(conversions)
@@ -193,13 +193,14 @@ export async function listOffers(db: Db, input: OffersInput): Promise<{ ok: true
     if (categories && !categories.has(campaign.category)) continue;
     const first = firstClick.get(campaign.id);
     const bps = started && first ? await saleMultiplierAt(db, placement.id, first.at) : nowBps;
+    const userShareBps = started && first ? first.userShareBps : campaign.userShareBps;
     const tasks: OfferTask[] = [];
     let total = 0n;
     for (const task of candidateTasks.filter((t) => t.campaignId === campaign.id)) {
       const price = await priceFor(db, task.id, country);
       if (price === null) continue;
       const payout = applyBps(price, placement.revshareBps);
-      const base = toPoints(payout, placement.pointsPerUsd);
+      const base = basePoints(placement, payout, userShareBps);
       const points = multiplyPoints(base, bps);
       total += points;
       offerPrice.set(campaign.id, (offerPrice.get(campaign.id) ?? 0n) + price);

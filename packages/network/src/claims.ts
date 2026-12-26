@@ -179,7 +179,7 @@ async function creditClaim(tx: Tx, { claim, campaign, click, placement }: ClaimR
     status: 'approved' as const,
     advertiserPrice: price,
     publisherPayout,
-    userRewardPoints: await rewardPoints(tx, placement, publisherPayout, click.createdAt),
+    userRewardPoints: await rewardPoints(tx, placement, publisherPayout, click),
   };
   let conversionId: string;
   if (existing) {

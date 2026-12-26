@@ -10,6 +10,7 @@ const placementFields = (form: FormData) => ({
   currencyName: field(form, 'currencyName'),
   pointsPerUsd: field(form, 'pointsPerUsd'),
   revsharePercent: field(form, 'revsharePercent'),
+  userSharePercent: field(form, 'userSharePercent'),
   postbackUrl: field(form, 'postbackUrl'),
   status: field(form, 'status') as 'active',
 });

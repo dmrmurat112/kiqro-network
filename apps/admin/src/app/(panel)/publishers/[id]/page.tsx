@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { getOrganization, listPlacements } from '@kiqro/network/admin';
+import { getOrganization, listPlacements, placementUserShare } from '@kiqro/network/admin';
 import { listAdvertiserUsers } from '@kiqro/network/advertiser';
 import { ActionForm } from '@/components/ActionForm';
 import { Badge } from '@/components/Badge';
@@ -9,7 +9,7 @@ import { createPlacementAction, createPublisherUserAction, resendPublisherInvite
 
 export const dynamic = 'force-dynamic';
 
-type Defaults = { name: string; currencyName: string; pointsPerUsd: string; revsharePercent: string; postbackUrl: string; status: string };
+type Defaults = { name: string; currencyName: string; pointsPerUsd: string; revsharePercent: string; userSharePercent: string; postbackUrl: string; status: string };
 
 function PlacementFields({ d }: { d: Defaults }) {
   return (
@@ -29,6 +29,10 @@ function PlacementFields({ d }: { d: Defaults }) {
       <label>
         Yayıncı gelir payı % (Kiqro belirler)
         <input name="revsharePercent" defaultValue={d.revsharePercent} required />
+      </label>
+      <label>
+        Yukarıdaki puan kuruyla kullanıcıya yansıyan % (isteğe bağlı; kampanyaya özel kullanıcı payı için gerekli)
+        <input name="userSharePercent" defaultValue={d.userSharePercent} placeholder="ör. 40" />
       </label>
       <label>
         Durum
@@ -90,6 +94,7 @@ export default async function PublisherPage({ params }: { params: Promise<{ id: 
                 currencyName: p.currencyName,
                 pointsPerUsd: p.pointsPerUsd.includes('.') ? p.pointsPerUsd.replace(/0+$/, '').replace(/\.$/, '') : p.pointsPerUsd,
                 revsharePercent: String(p.revshareBps / 100),
+                userSharePercent: String(placementUserShare(p) ?? ''),
                 postbackUrl: p.postbackUrl ?? '',
                 status: p.status,
               }}
@@ -147,7 +152,7 @@ export default async function PublisherPage({ params }: { params: Promise<{ id: 
       <div className="card">
         <h2>Yeni placement</h2>
         <ActionForm action={createPlacementAction.bind(null, id)} submitLabel="Oluştur" resetOnSuccess>
-          <PlacementFields d={{ name: '', currencyName: 'Puan', pointsPerUsd: '1000', revsharePercent: '70', postbackUrl: '', status: 'active' }} />
+          <PlacementFields d={{ name: '', currencyName: 'Puan', pointsPerUsd: '1000', revsharePercent: '70', userSharePercent: '', postbackUrl: '', status: 'active' }} />
         </ActionForm>
       </div>
     </>

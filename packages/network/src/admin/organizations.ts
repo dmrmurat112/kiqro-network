@@ -224,6 +224,8 @@ export const placementInput = z.object({
   currencyName: z.string().trim().min(1),
   pointsPerUsd: z.string().trim().regex(/^\d+(\.\d{1,6})?$/, 'sayı olmalı (ör. 1000)'),
   revsharePercent: z.string().trim().regex(/^\d{1,3}(\.\d{1,2})?$/, 'yüzde olmalı (ör. 70)'),
+  /** Share of the publisher payout users get at the points rate above; empty = unknown. */
+  userSharePercent: z.string().trim().regex(/^(\d{1,3}(\.\d{1,2})?)?$/, 'yüzde olmalı (ör. 40) ya da boş').default(''),
   postbackUrl,
   status: z.enum(['active', 'paused']).default('active'),
 });
@@ -233,6 +235,20 @@ const percentToBps = (percent: string) => {
   if (bps < 0 || bps > 10_000) throw new AdminError('Gelir payı %0 ile %100 arasında olmalı.');
   return bps;
 };
+
+/** Points worth one full USD, from the normal rate and the share of the payout it passes on. */
+function fullPointsPerUsd(pointsPerUsd: string, userSharePercent: string): string | null {
+  if (userSharePercent === '') return null;
+  const bps = Math.round(Number(userSharePercent) * 100);
+  if (bps <= 0 || bps > 10_000) throw new AdminError('Kullanıcıya yansıtılan pay %0\'dan büyük, en fazla %100 olmalı.');
+  return formatMicros((parseMicros(pointsPerUsd) * 10_000n) / BigInt(bps));
+}
+
+/** Share of the payout users currently get on a placement, in percent; null when not set. */
+export function placementUserShare(p: { pointsPerUsd: string; fullPointsPerUsd: string | null }): number | null {
+  if (p.fullPointsPerUsd === null || Number(p.fullPointsPerUsd) === 0) return null;
+  return Math.round((Number(p.pointsPerUsd) / Number(p.fullPointsPerUsd)) * 10_000) / 100;
+}
 
 export async function createPlacement(db: Db, actor: AdminUser, publisherOrgId: string, input: z.input<typeof placementInput>): Promise<string> {
   requirePermission(actor, 'manage_publishers');
@@ -250,6 +266,7 @@ export async function createPlacement(db: Db, actor: AdminUser, publisherOrgId: 
       status: data.status,
       currencyName: data.currencyName,
       pointsPerUsd: data.pointsPerUsd,
+      fullPointsPerUsd: fullPointsPerUsd(data.pointsPerUsd, data.userSharePercent),
       revshareBps: percentToBps(data.revsharePercent),
       postbackUrl: data.postbackUrl,
     });
@@ -265,13 +282,14 @@ export async function updatePlacement(db: Db, actor: AdminUser, placementId: str
     const before = await tx.query.placements.findFirst({ where: eq(placements.id, placementId) });
     if (!before) throw new AdminError('Placement bulunamadı.');
     const revshareBps = percentToBps(data.revsharePercent);
+    const fullPoints = fullPointsPerUsd(data.pointsPerUsd, data.userSharePercent);
     await tx
       .update(placements)
-      .set({ name: data.name, currencyName: data.currencyName, pointsPerUsd: data.pointsPerUsd, revshareBps, postbackUrl: data.postbackUrl, status: data.status })
+      .set({ name: data.name, currencyName: data.currencyName, pointsPerUsd: data.pointsPerUsd, fullPointsPerUsd: fullPoints, revshareBps, postbackUrl: data.postbackUrl, status: data.status })
       .where(eq(placements.id, placementId));
     await audit(tx, actor.id, 'placement.update', 'placement', placementId, {
-      before: { revshareBps: before.revshareBps, pointsPerUsd: before.pointsPerUsd, postbackUrl: before.postbackUrl, status: before.status },
-      after: { revshareBps, pointsPerUsd: data.pointsPerUsd, postbackUrl: data.postbackUrl, status: data.status },
+      before: { revshareBps: before.revshareBps, pointsPerUsd: before.pointsPerUsd, fullPointsPerUsd: before.fullPointsPerUsd, postbackUrl: before.postbackUrl, status: before.status },
+      after: { revshareBps, pointsPerUsd: data.pointsPerUsd, fullPointsPerUsd: fullPoints, postbackUrl: data.postbackUrl, status: data.status },
     });
   });
 }

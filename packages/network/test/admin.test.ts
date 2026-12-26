@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { sign, totp } from '@kiqro/core';
 import { getAccountId, getBalance, schema, type Db } from '@kiqro/db';
 import { resetTestDb, setupTestDb } from '@kiqro/db/testing';
-import { createDemoSetup, handleClick, handlePostback } from '../src/index.ts';
+import { createDemoSetup, handleClick, handlePostback, listOffers } from '../src/index.ts';
 import {
   AdminError,
   approveHeldConversion,
@@ -28,7 +28,9 @@ import {
   logout,
   recordTopUp,
   rejectHeldConversion,
+  placementUserShare,
   setCampaignStatus,
+  setCampaignUserShare,
   updateCampaign,
   updatePlacement,
   type AdminUser,
@@ -211,6 +213,83 @@ describe('campaigns', () => {
     await updateCampaign(db, actor, s.campaignId, { ...loaded.form, totalBudgetUsd: '9000' }); // budget changes are fine
     const repriced = { ...loaded.form, tasks: loaded.form.tasks.map((t) => ({ ...t, prices: [{ country: '*', priceUsd: '0.01' }] })) };
     await expect(updateCampaign(db, actor, s.campaignId, repriced)).rejects.toThrow('tıklama olduğu için');
+  });
+
+  it('corrects event names after clicks, except install, and keeps the task ids', async () => {
+    const actor = await admin();
+    const s = await createDemoSetup(db);
+    const T0 = new Date('2026-01-05T10:00:00Z');
+    const c = await handleClick(db, {
+      campaignId: s.campaignId, appKey: s.appKey, publisherUserId: 'u1', signature: sign(s.placementSecret, [s.campaignId, 'u1']),
+      country: 'TR', ip: null, userAgent: null, query: {}, now: T0,
+    });
+    if (!c.ok) throw new Error(c.reason);
+    const event = (name: string, seconds: number) => {
+      const now = new Date(T0.getTime() + seconds * 1000);
+      return handlePostback(db, { advertiserKey: s.postbackKey, url: '/test', ip: null, query: { click_id: c.clickId, event: name }, now });
+    };
+    expect((await event('install', 60)).outcome).toBe('approved');
+    const tasksOf = () => db.select().from(schema.campaignTasks).where(eq(schema.campaignTasks.campaignId, s.campaignId)).orderBy(schema.campaignTasks.seq);
+    const before = await tasksOf();
+    const { form } = (await getCampaignForm(db, s.campaignId))!;
+    const rename = (names: string[]) => updateCampaign(db, actor, s.campaignId, { ...form, tasks: form.tasks.map((t, i) => ({ ...t, event: names[i]! })) });
+
+    await expect(rename(['installed', 'af_level_achieved_10', 'af_purchase'])).rejects.toThrow('install');
+    await expect(rename(['install', 'same', 'same'])).rejects.toThrow('aynı MMP olayı');
+    await rename(['install', 'af_purchase', 'af_level_achieved_10']); // swapped names must not collide
+    await rename(['install', 'first_calculation', 'af_purchase']);
+    const after = await tasksOf();
+    expect(after.map((t) => t.id)).toEqual(before.map((t) => t.id));
+    expect(after.map((t) => t.mmpEventName)).toEqual(['install', 'first_calculation', 'af_purchase']);
+    expect((await event('First_calculation', 120)).outcome).toBe('unknown_event');
+    expect((await event('first_calculation', 180)).outcome).toBe('approved');
+  });
+
+  it('passes a campaign-specific share of the payout on to users, for new clicks only', async () => {
+    const actor = await admin();
+    const s = await createDemoSetup(db, { revshareBps: 10_000, pointsPerUsd: '400' });
+    const placement = (await db.query.placements.findFirst({ where: eq(placements.appKey, s.appKey) }))!;
+    const T0 = new Date('2026-01-05T10:00:00Z');
+    const click = async (user: string) => {
+      const c = await handleClick(db, {
+        campaignId: s.campaignId, appKey: s.appKey, publisherUserId: user, signature: sign(s.placementSecret, [s.campaignId, user]),
+        country: 'TR', ip: null, userAgent: null, query: {}, now: T0,
+      });
+      if (!c.ok) throw new Error(c.reason);
+      return c.clickId;
+    };
+    const installPoints = async (clickId: string) => {
+      await handlePostback(db, { advertiserKey: s.postbackKey, url: '/test', ip: null, query: { click_id: clickId, event: 'install' }, now: new Date(T0.getTime() + 60_000) });
+      return (await db.query.conversions.findFirst({ where: eq(conversions.clickId, clickId) }))!;
+    };
+    const shown = async (user: string) => {
+      const list = await listOffers(db, { appKey: s.appKey, publisherUserId: user, signature: sign(s.placementSecret, [s.appKey, user]), country: 'TR', lang: 'tr', trackingBaseUrl: 'https://track.test', now: T0 });
+      if (!list.ok) throw new Error(list.reason);
+      return list.offers[0]!.tasks[0]!.rewardPoints;
+    };
+
+    await setCampaignUserShare(db, actor, s.campaignId, '100');
+    expect(await shown('u0')).toBe('160'); // the placement's full value is not known yet: normal rate
+
+    const early = await click('early'); // promised 100%, but still no effect without the full value
+    await setCampaignUserShare(db, actor, s.campaignId, '');
+    const normal = await click('normal');
+    await updatePlacement(db, actor, placement.id, { name: placement.name, currencyName: placement.currencyName, pointsPerUsd: '400', revsharePercent: '100', userSharePercent: '40', postbackUrl: '', status: 'active' });
+    expect(placementUserShare((await db.query.placements.findFirst({ where: eq(placements.id, placement.id) }))!)).toBe(40);
+    expect(await shown('u0')).toBe('160'); // $0.40 × 400: other campaigns are unchanged
+
+    await setCampaignUserShare(db, actor, s.campaignId, '100');
+    expect(await shown('u0')).toBe('400'); // $0.40 × 1000
+    expect(await shown('normal')).toBe('160'); // clicked before the change: reward as promised
+    const kept = await installPoints(normal);
+    expect(kept.userRewardPoints).toBe(160n);
+    const full = await installPoints(await click('full'));
+    expect(full.userRewardPoints).toBe(400n);
+    expect(full.publisherPayout).toBe(kept.publisherPayout); // money between advertiser, Kiqro and publisher is the same
+    expect((await installPoints(early)).userRewardPoints).toBe(400n);
+
+    for (const bad of ['0', '101', '-5', 'abc']) await expect(setCampaignUserShare(db, actor, s.campaignId, bad)).rejects.toThrow('Kullanıcı payı');
+    await expect(setCampaignUserShare(db, await admin('viewer'), s.campaignId, '50')).rejects.toThrow();
   });
 });
 

@@ -113,6 +113,8 @@ export const campaigns = pgTable(
     instructions: jsonb('instructions').$type<Record<string, string>>().notNull().default({}),
     /** Offer category (games, finance, shopping, …) for offerwall filters. */
     category: text('category').notNull().default('other'),
+    /** Share of the publisher payout passed on to users for this campaign; null = each placement's normal rate. Set by Kiqro admin. */
+    userShareBps: integer('user_share_bps'),
     createdAt: createdAt(),
   },
   (t) => [index('campaigns_status_idx').on(t.status)],
@@ -159,6 +161,11 @@ export const placements = pgTable('placements', {
   currencyName: text('currency_name').notNull(),
   /** Set by the publisher: how many points one USD of publisher payout is worth. */
   pointsPerUsd: numeric('points_per_usd', { precision: 18, scale: 6 }).notNull(),
+  /**
+   * What one USD is really worth in points, i.e. the rate at which users would get 100% of the
+   * payout. Set by Kiqro admin; needed only for campaigns with their own user share.
+   */
+  fullPointsPerUsd: numeric('full_points_per_usd', { precision: 18, scale: 6 }),
   /** Set by Kiqro admin per publisher/placement: publisher share of the advertiser price. */
   revshareBps: integer('revshare_bps').notNull(),
   /** Publisher server URL with macros such as {user_id} {amount} {status} {signature}. */
@@ -216,6 +223,8 @@ export const clicks = pgTable(
     ipRisk: jsonb('ip_risk').$type<IpRisk>(),
     /** Optional 0–100 risk score the publisher passes for its user (Kiqro's own fraud score). */
     publisherRisk: integer('publisher_risk'),
+    /** The campaign's user share when the user clicked: the reward they were promised. */
+    userShareBps: integer('user_share_bps'),
     createdAt: createdAt(),
   },
   (t) => [index('clicks_user_idx').on(t.placementId, t.publisherUserId, t.campaignId), index('clicks_ip_idx').on(t.ip, t.createdAt)],

@@ -12,6 +12,8 @@ import { countrySchema, intField, parseInput, usdSchema } from './organizations.
 
 const { advertiserUsers, campaignTasks, campaigns, clicks, organizations, products, taskPayouts } = schema;
 
+const INSTALL_EVENT = 'install';
+
 const optionalUsd = z
   .string()
   .trim()
@@ -137,6 +139,7 @@ export async function createCampaign(db: Db, actor: AdminUser, input: CampaignIn
 /**
  * Updates a campaign. Tasks and prices can only be replaced while the campaign has no clicks:
  * users who started an offer were promised a reward, and payouts are looked up at conversion time.
+ * Event names can still be corrected afterwards; the steps, and what users earned, stay as they are.
  */
 export async function updateCampaign(db: Db, actor: AdminUser, campaignId: string, input: CampaignInput): Promise<void> {
   requirePermission(actor, 'manage_campaigns');
@@ -147,13 +150,18 @@ export async function updateCampaign(db: Db, actor: AdminUser, campaignId: strin
     if (campaign.productId !== data.productId) throw new AdminError('Kampanyanın ürünü değiştirilemez.');
 
     const [clickCount] = await tx.select({ n: count() }).from(clicks).where(eq(clicks.campaignId, campaignId));
-    const tasksChanged = JSON.stringify(await taskSnapshot(tx, campaignId)) !== JSON.stringify(normalizeTasks(data.tasks));
-    if (tasksChanged && clickCount!.n > 0) {
+    const oldTasks = await taskSnapshot(tx, campaignId);
+    const newTasks = normalizeTasks(data.tasks);
+    const tasksChanged = JSON.stringify(oldTasks) !== JSON.stringify(newTasks);
+    const withoutEvents = (tasks: TaskSnapshot[]) => JSON.stringify(tasks.map((t) => ({ ...t, event: '' })));
+    const renameOnly = tasksChanged && clickCount!.n > 0 && withoutEvents(oldTasks) === withoutEvents(newTasks);
+    if (tasksChanged && clickCount!.n > 0 && !renameOnly) {
       throw new AdminError('Bu kampanyada tıklama olduğu için görevler ve fiyatlar değiştirilemez. Yeni fiyatlar için kampanyayı kopyalayın.');
     }
 
     await tx.update(campaigns).set(campaignValues(data)).where(eq(campaigns.id, campaignId));
-    if (tasksChanged) {
+    const renamed = renameOnly ? await renameEvents(tx, campaignId, oldTasks, newTasks) : undefined;
+    if (tasksChanged && !renameOnly) {
       const old = await tx.select({ id: campaignTasks.id }).from(campaignTasks).where(eq(campaignTasks.campaignId, campaignId));
       if (old.length) {
         await tx.delete(taskPayouts).where(inArray(taskPayouts.taskId, old.map((t) => t.id)));
@@ -161,7 +169,39 @@ export async function updateCampaign(db: Db, actor: AdminUser, campaignId: strin
       }
       await writeTasks(tx, campaignId, data.tasks);
     }
-    await audit(tx, actor.id, 'campaign.update', 'campaign', campaignId, { tasksChanged });
+    await audit(tx, actor.id, 'campaign.update', 'campaign', campaignId, { tasksChanged, ...(renamed ? { renamed } : {}) });
+  });
+}
+
+/** Corrects event names in place, keeping task ids so existing conversions stay attached. */
+async function renameEvents(tx: Tx, campaignId: string, before: TaskSnapshot[], after: TaskSnapshot[]): Promise<{ from: string; to: string }[]> {
+  const changes = before.map((t, i) => ({ seq: i, from: t.event, to: after[i]!.event })).filter((c) => c.from !== c.to);
+  // "install" has its own rules (attribution window, anchor of the other steps' time limits).
+  if (changes.some((c) => c.from === INSTALL_EVENT || c.to === INSTALL_EVENT)) {
+    throw new AdminError('Tıklama olan kampanyada "install" olayının adı değiştirilemez ve başka bir adıma verilemez.');
+  }
+  const rows = await tx.select({ id: campaignTasks.id }).from(campaignTasks).where(eq(campaignTasks.campaignId, campaignId)).orderBy(campaignTasks.seq);
+  // Two passes: names are unique per campaign, so swapping two of them must not collide.
+  for (const c of changes) await tx.update(campaignTasks).set({ mmpEventName: `~${rows[c.seq]!.id}` }).where(eq(campaignTasks.id, rows[c.seq]!.id));
+  for (const c of changes) await tx.update(campaignTasks).set({ mmpEventName: c.to }).where(eq(campaignTasks.id, rows[c.seq]!.id));
+  return changes.map(({ from, to }) => ({ from, to }));
+}
+
+/**
+ * Sets how much of the publisher payout users get for this campaign ("" = each placement's
+ * normal rate). Users who already clicked keep the reward they were shown.
+ */
+export async function setCampaignUserShare(db: Db, actor: AdminUser, campaignId: string, percent: string): Promise<void> {
+  requirePermission(actor, 'manage_campaigns');
+  const text = percent.trim().replace(',', '.');
+  if (!/^(\d{1,3}(\.\d{1,2})?)?$/.test(text)) throw new AdminError('Kullanıcı payı yüzde olmalı (ör. 100) ya da boş bırakılmalı.');
+  const userShareBps = text === '' ? null : Math.round(Number(text) * 100);
+  if (userShareBps !== null && (userShareBps <= 0 || userShareBps > 10_000)) throw new AdminError("Kullanıcı payı %0'dan büyük, en fazla %100 olmalı.");
+  await db.transaction(async (tx) => {
+    const campaign = await tx.query.campaigns.findFirst({ where: eq(campaigns.id, campaignId) });
+    if (!campaign) throw new AdminError('Kampanya bulunamadı.');
+    await tx.update(campaigns).set({ userShareBps }).where(eq(campaigns.id, campaignId));
+    await audit(tx, actor.id, 'campaign.user_share', 'campaign', campaignId, { from: campaign.userShareBps, to: userShareBps });
   });
 }
 

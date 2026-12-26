@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { AdminError, approveCampaign, createCampaign, getCampaignForm, returnCampaign, setCampaignStatus, updateCampaign, type CampaignInput } from '@kiqro/network/admin';
+import { AdminError, approveCampaign, createCampaign, getCampaignForm, returnCampaign, setCampaignStatus, setCampaignUserShare, updateCampaign, type CampaignInput } from '@kiqro/network/admin';
 import { createTestClick } from '@kiqro/network';
 import { field, runAction, type ActionState } from '@/lib/action';
 import { db } from '@/lib/db';
@@ -58,9 +58,17 @@ export async function duplicateCampaignAction(campaignId: string, _: ActionState
     const source = await getCampaignForm(db, campaignId);
     if (!source) throw new AdminError('Kampanya bulunamadı.');
     id = await createCampaign(db, actor, { ...source.form, name: `${source.form.name} (kopya)` });
+    if (source.campaign.userShareBps !== null) await setCampaignUserShare(db, actor, id, String(source.campaign.userShareBps / 100));
   }, '/campaigns');
   if (result?.error) return result;
   redirect(`/campaigns/${id}`);
+}
+
+export async function setUserShareAction(campaignId: string, _: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async (actor) => {
+    await setCampaignUserShare(db, actor, campaignId, field(form, 'userSharePercent'));
+    return 'Kullanıcı payı kaydedildi.';
+  }, `/campaigns/${campaignId}`);
 }
 
 export async function setStatusAction(campaignId: string, _: ActionState, form: FormData): Promise<ActionState> {

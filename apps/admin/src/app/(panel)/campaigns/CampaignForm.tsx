@@ -12,7 +12,7 @@ interface Props {
   initial: CampaignInput;
   action: (state: ActionState, form: FormData) => Promise<ActionState>;
   submitLabel: string;
-  /** Tasks and prices are read-only once the campaign has clicks. */
+  /** Tasks and prices are read-only once the campaign has clicks; only event names (except install) can be corrected. */
   tasksLocked?: boolean;
 }
 
@@ -135,10 +135,10 @@ export function CampaignForm({ initial, action, submitLabel, tasksLocked }: Prop
             </button>
           )}
         </div>
-        {tasksLocked && <p className="notice info">Bu kampanyada tıklama olduğu için görevler ve fiyatlar kilitli. Fiyat değişikliği için kampanyayı kopyalayın.</p>}
+        {tasksLocked && <p className="notice info">Bu kampanyada tıklama olduğu için görevler ve fiyatlar kilitli; yalnızca MMP olay adları düzeltilebilir (install hariç). Yeni ad kaydedildiği anda geçerli olur, eski adla gelen postback'ler eşleşmez. Fiyat değişikliği için kampanyayı kopyalayın.</p>}
         <div className="stack" style={{ display: 'grid', gap: 12 }}>
           {tasks.map((task, i) => (
-            <fieldset key={i} className="task" disabled={tasksLocked}>
+            <fieldset key={i} className="task">
               <div className="row spread">
                 <strong>Adım {i + 1}</strong>
                 {!tasksLocked && tasks.length > 1 && (
@@ -150,27 +150,27 @@ export function CampaignForm({ initial, action, submitLabel, tasksLocked }: Prop
               <div className="fields">
                 <label>
                   MMP olay adı (birebir)
-                  <input value={task.event} onChange={(e) => updateTask(i, { event: e.target.value })} placeholder="install / af_level_achieved_10" required />
+                  <input value={task.event} onChange={(e) => updateTask(i, { event: e.target.value })} placeholder="install / af_level_achieved_10" required disabled={tasksLocked && initial.tasks[i]?.event === 'install'} />
                 </label>
                 <label>
                   Süre limiti (kurulumdan itibaren gün)
-                  <input type="number" min={1} max={90} value={task.timeLimitDays} onChange={(e) => updateTask(i, { timeLimitDays: Number(e.target.value) })} required />
+                  <input type="number" min={1} max={90} value={task.timeLimitDays} onChange={(e) => updateTask(i, { timeLimitDays: Number(e.target.value) })} required disabled={tasksLocked} />
                 </label>
                 <label>
                   Kullanıcıya görünen ad (EN)
-                  <input value={task.nameEn} onChange={(e) => updateTask(i, { nameEn: e.target.value })} required />
+                  <input value={task.nameEn} onChange={(e) => updateTask(i, { nameEn: e.target.value })} required disabled={tasksLocked} />
                 </label>
                 <label>
                   Kullanıcıya görünen ad (TR)
-                  <input value={task.nameTr ?? ''} onChange={(e) => updateTask(i, { nameTr: e.target.value })} />
+                  <input value={task.nameTr ?? ''} onChange={(e) => updateTask(i, { nameTr: e.target.value })} disabled={tasksLocked} />
                 </label>
               </div>
               <div className="prices">
                 <span className="muted">Fiyatlar — "*" varsayılan, diğerleri ülke kodu</span>
                 {task.prices.map((price, k) => (
                   <div key={k} className="price-row">
-                    <input value={price.country} onChange={(e) => updatePrice(i, k, { country: e.target.value.toUpperCase() })} placeholder="* veya DE" aria-label="Ülke" />
-                    <input value={price.priceUsd} onChange={(e) => updatePrice(i, k, { priceUsd: e.target.value })} placeholder="USD, ör. 2.50" aria-label="Fiyat (USD)" />
+                    <input value={price.country} onChange={(e) => updatePrice(i, k, { country: e.target.value.toUpperCase() })} placeholder="* veya DE" aria-label="Ülke" disabled={tasksLocked} />
+                    <input value={price.priceUsd} onChange={(e) => updatePrice(i, k, { priceUsd: e.target.value })} placeholder="USD, ör. 2.50" aria-label="Fiyat (USD)" disabled={tasksLocked} />
                     {task.prices.length > 1 && !tasksLocked ? (
                       <button type="button" className="secondary small" onClick={() => updateTask(i, { prices: task.prices.filter((_, j) => j !== k) })}>
                         Sil
