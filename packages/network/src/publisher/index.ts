@@ -344,6 +344,7 @@ export async function sendTestPostback(db: Db, session: AdvertiserSession, place
       userId: 'kiqro_test_user',
       amount,
       payoutUsd: formatMicros(100_000n),
+      rewardMultiplier: 1,
       transactionId,
       offerId: 'cmp_TEST',
       offerName: 'Kiqro test offer',

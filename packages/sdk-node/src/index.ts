@@ -49,6 +49,8 @@ export interface Offer {
   instructions: string;
   clickUrl: string;
   totalRewardPoints: string;
+  /** Reward compared with your normal rate (1 = normal); already included in the points. */
+  rewardMultiplier: number;
   started: boolean;
   completed: boolean;
   tasks: OfferTask[];

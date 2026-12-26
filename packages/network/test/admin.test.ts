@@ -265,26 +265,36 @@ describe('campaigns', () => {
     const shown = async (user: string) => {
       const list = await listOffers(db, { appKey: s.appKey, publisherUserId: user, signature: sign(s.placementSecret, [s.appKey, user]), country: 'TR', lang: 'tr', trackingBaseUrl: 'https://track.test', now: T0 });
       if (!list.ok) throw new Error(list.reason);
+      multiplier = list.offers[0]!.rewardMultiplier;
       return list.offers[0]!.tasks[0]!.rewardPoints;
+    };
+    let multiplier = 0;
+    const sentMultiplier = async (conversionId: string) => {
+      const row = (await db.query.publisherPostbacks.findFirst({ where: eq(publisherPostbacks.conversionId, conversionId) }))!;
+      return new URL(row.url).searchParams.get('m');
     };
 
     await setCampaignUserShare(db, actor, s.campaignId, '100');
     expect(await shown('u0')).toBe('160'); // the placement's full value is not known yet: normal rate
+    expect(multiplier).toBe(1);
 
     const early = await click('early'); // promised 100%, but still no effect without the full value
     await setCampaignUserShare(db, actor, s.campaignId, '');
     const normal = await click('normal');
-    await updatePlacement(db, actor, placement.id, { name: placement.name, currencyName: placement.currencyName, pointsPerUsd: '400', revsharePercent: '100', userSharePercent: '40', postbackUrl: '', status: 'active' });
+    await updatePlacement(db, actor, placement.id, { name: placement.name, currencyName: placement.currencyName, pointsPerUsd: '400', revsharePercent: '100', userSharePercent: '40', postbackUrl: 'https://api.kiqro.test/cb?m={reward_multiplier}', status: 'active' });
     expect(placementUserShare((await db.query.placements.findFirst({ where: eq(placements.id, placement.id) }))!)).toBe(40);
     expect(await shown('u0')).toBe('160'); // $0.40 × 400: other campaigns are unchanged
 
     await setCampaignUserShare(db, actor, s.campaignId, '100');
     expect(await shown('u0')).toBe('400'); // $0.40 × 1000
+    expect(multiplier).toBe(2.5);
     expect(await shown('normal')).toBe('160'); // clicked before the change: reward as promised
+    expect(multiplier).toBe(1);
     const kept = await installPoints(normal);
     expect(kept.userRewardPoints).toBe(160n);
     const full = await installPoints(await click('full'));
     expect(full.userRewardPoints).toBe(400n);
+    expect([await sentMultiplier(kept.id), await sentMultiplier(full.id)]).toEqual(['1', '2.5']);
     expect(full.publisherPayout).toBe(kept.publisherPayout); // money between advertiser, Kiqro and publisher is the same
     expect((await installPoints(early)).userRewardPoints).toBe(400n);
 

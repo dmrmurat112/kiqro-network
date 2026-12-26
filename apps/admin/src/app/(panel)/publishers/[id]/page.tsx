@@ -42,7 +42,7 @@ function PlacementFields({ d }: { d: Defaults }) {
         </select>
       </label>
       <label style={{ gridColumn: '1 / -1' }}>
-        Postback URL — {'{user_id} {amount} {payout_usd} {transaction_id} {offer_id} {offer_name} {task_name} {status} {country} {signature}'}
+        Postback URL — {'{user_id} {amount} {payout_usd} {reward_multiplier} {transaction_id} {offer_id} {offer_name} {task_name} {status} {country} {signature}'}
         <input name="postbackUrl" defaultValue={d.postbackUrl} placeholder="https://api.yayinci.com/kiqro?uid={user_id}&amount={amount}&tx={transaction_id}&status={status}&sig={signature}" />
       </label>
     </div>

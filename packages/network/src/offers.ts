@@ -3,7 +3,7 @@ import { applyBps, formatMicros, sign, verify } from '@kiqro/core';
 import { schema, type Db } from '@kiqro/db';
 import { acceptsNewUsers, priceFor } from './campaigns.ts';
 import { parseRisk, signedParts } from './clicks.ts';
-import { activeSale, basePoints, isUserBanned, multiplyPoints, saleMultiplierAt } from './publisher/tools.ts';
+import { activeSale, basePoints, isUserBanned, multiplyPoints, rewardMultiplier, saleMultiplierAt } from './publisher/tools.ts';
 
 const { campaignTasks, campaigns, clicks, conversions, placements, products } = schema;
 
@@ -113,6 +113,8 @@ export interface Offer {
   isNew: boolean;
   clickUrl: string;
   totalRewardPoints: string;
+  /** Reward compared with the placement's normal rate (1 = normal); already included in the points. */
+  rewardMultiplier: number;
   /** True once the user has clicked the offer; started offers stay listed until their time runs out. */
   started: boolean;
   /** Every step credited. */
@@ -235,6 +237,7 @@ export async function listOffers(db: Db, input: OffersInput): Promise<{ ok: true
       isNew: now.getTime() - (campaign.reviewedAt ?? campaign.createdAt).getTime() <= 14 * DAY_MS,
       clickUrl: `${input.trackingBaseUrl}/c/${campaign.id}?${clickParams}`,
       totalRewardPoints: total.toString(),
+      rewardMultiplier: rewardMultiplier(placement, userShareBps),
       started,
       completed: tasks.every((t) => t.state === 'credited'),
       tasks,

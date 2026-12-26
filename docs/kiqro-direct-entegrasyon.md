@@ -177,6 +177,7 @@ export async function kiqroDirectOffers(userId, country, lang, risk) {
 | `currency_sale` | (Cevabın üst seviyesinde) Şu an süren para birimi kampanyası ya da `null`. Ödüller zaten çarpılmış gelir; bu alan yalnızca "×1,5 ödül" bandı göstermek içindir (bölüm 9). |
 | `clickUrl` | **Olduğu gibi** açılacak, imzalı tıklama linki (bölüm 5). |
 | `totalRewardPoints` | Tüm adımların toplam ödülü (puan). Sayı **string** olarak gelir. |
+| `rewardMultiplier` | Bu teklifin ödülü normal oranın kaç katı (`1` = normal, `2.5` = 2,5 kat). Puan alanlarına **zaten dahildir**. Ödülü `payoutUsd × kendi kurunuz` ile hesaplıyorsanız sonucu bununla çarpın. |
 | `started` | Kullanıcı bu teklife daha önce tıkladı mı. Başlanmış teklifler, kampanya yeni kullanıcı almayı durdursa bile süreleri bitene kadar listede kalır. |
 | `completed` | Tüm adımlar ödüllendirildi. Bu teklifleri "tamamlananlar" bölümüne taşıyabilirsiniz. |
 | `tasks[].taskId` | Adımın kimliği. Kayıp ödül talebinde kullanılır (bölüm 8). |
@@ -253,6 +254,7 @@ Parametre adlarını (`uid`, `tx` …) siz seçersiniz; süslü parantezli makro
 | `{user_id}` | Offers API'ye gönderdiğiniz `user_id` |
 | `{amount}` | Kullanıcıya verilecek ödül (puan, tam sayı) |
 | `{payout_usd}` | Kiqro uygulamasının USD payı (ör. `0.28`) |
+| `{reward_multiplier}` | Offers API'deki `rewardMultiplier` (normalde `1`). `{amount}`'a zaten dahildir; ödülü `{payout_usd}` üzerinden hesaplıyorsanız çarpın. |
 | `{transaction_id}` | Bu adımın benzersiz işlem kimliği (`cnv_…`). Ödül ve geri alma aynı kimlikle gelir. |
 | `{offer_id}`, `{task_id}` | Teklif ve adım kimliği; Offers API'deki `offerId` ve `tasks[].taskId` ile aynı. |
 | `{offer_name}`, `{task_name}` | Teklif ve adım adı (İngilizce) |

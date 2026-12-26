@@ -59,6 +59,17 @@ export function basePoints(placement: RewardRates, publisherPayout: bigint, user
 }
 
 /**
+ * How much more (or less) than the placement's normal rate users get for a campaign, e.g. 2.5
+ * when it passes on 100% instead of 40%; 1 without a campaign share. For publishers that work
+ * out rewards from the USD payout themselves. Currency sales are not included.
+ */
+export function rewardMultiplier(placement: RewardRates, userShareBps: number | null): number {
+  const normal = Number(placement.pointsPerUsd);
+  if (userShareBps === null || placement.fullPointsPerUsd === null || normal === 0) return 1;
+  return Math.round((userShareBps * Number(placement.fullPointsPerUsd)) / normal) / 10_000;
+}
+
+/**
  * Points a user earns for a publisher payout: the rate and campaign user share promised at the
  * click, times the multiplier of the currency sale that ran when the user clicked the offer.
  */
@@ -260,6 +271,7 @@ export async function sendTesterPostback(db: Db, session: AdvertiserSession, pla
       userId: d.userId,
       amount: d.amount,
       payoutUsd: d.payoutUsd,
+      rewardMultiplier: 1,
       transactionId,
       offerId: d.offerId,
       offerName: d.offerName,
@@ -296,6 +308,7 @@ export function postbackMacros(v: {
   userId: string;
   amount: string;
   payoutUsd: string;
+  rewardMultiplier: number;
   transactionId: string;
   offerId: string;
   offerName: string;
@@ -317,6 +330,7 @@ export function postbackMacros(v: {
     user_id: v.userId,
     amount: v.amount,
     payout_usd: v.payoutUsd,
+    reward_multiplier: v.rewardMultiplier,
     transaction_id: v.transactionId,
     offer_id: v.offerId,
     offer_name: v.offerName,
