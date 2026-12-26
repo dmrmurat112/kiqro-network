@@ -166,6 +166,11 @@ export const placements = pgTable('placements', {
    * payout. Set by Kiqro admin; needed only for campaigns with their own user share.
    */
   fullPointsPerUsd: numeric('full_points_per_usd', { precision: 18, scale: 6 }),
+  /**
+   * The publisher works out rewards from the USD payout, not from our points: a campaign's reward
+   * multiplier is then applied to the payout it is told (never to the ledger, stats or billing).
+   */
+  rewardInPayout: boolean('reward_in_payout').notNull().default(false),
   /** Set by Kiqro admin per publisher/placement: publisher share of the advertiser price. */
   revshareBps: integer('revshare_bps').notNull(),
   /** Publisher server URL with macros such as {user_id} {amount} {status} {signature}. */

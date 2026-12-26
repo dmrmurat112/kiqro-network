@@ -298,6 +298,22 @@ describe('campaigns', () => {
     expect(full.publisherPayout).toBe(kept.publisherPayout); // money between advertiser, Kiqro and publisher is the same
     expect((await installPoints(early)).userRewardPoints).toBe(400n);
 
+    // A publisher that computes payout × its own rate gets the share inside the payout; its real earnings stay the same.
+    await updatePlacement(db, actor, placement.id, { name: placement.name, currencyName: placement.currencyName, pointsPerUsd: '400', revsharePercent: '100', userSharePercent: '40', rewardInPayout: 'yes', postbackUrl: 'https://api.kiqro.test/cb?m={reward_multiplier}&p={payout_usd}', status: 'active' });
+    const payoutShown = async (user: string) => {
+      const list = await listOffers(db, { appKey: s.appKey, publisherUserId: user, signature: sign(s.placementSecret, [s.appKey, user]), country: 'TR', lang: 'tr', trackingBaseUrl: 'https://track.test', now: T0 });
+      if (!list.ok) throw new Error(list.reason);
+      return [list.offers[0]!.tasks[0]!.payoutUsd, list.offers[0]!.rewardMultiplier];
+    };
+    expect(await payoutShown('u0')).toEqual(['1.00', 1]); // $0.40 × 2.5
+    expect(await payoutShown('normal')).toEqual(['0.40', 1]);
+    const scaled = await installPoints(await click('scaled'));
+    const sent = (await db.query.publisherPostbacks.findFirst({ where: eq(publisherPostbacks.conversionId, scaled.id) }))!;
+    expect([new URL(sent.url).searchParams.get('p'), new URL(sent.url).searchParams.get('m')]).toEqual(['1.00', '1']);
+    expect(scaled.publisherPayout).toBe(kept.publisherPayout);
+    await setCampaignUserShare(db, actor, s.campaignId, '');
+    expect(await payoutShown('u-new')).toEqual(['0.40', 1]); // other campaigns are untouched
+
     for (const bad of ['0', '101', '-5', 'abc']) await expect(setCampaignUserShare(db, actor, s.campaignId, bad)).rejects.toThrow('Kullanıcı payı');
     await expect(setCampaignUserShare(db, await admin('viewer'), s.campaignId, '50')).rejects.toThrow();
   });

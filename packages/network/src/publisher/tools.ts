@@ -48,6 +48,7 @@ export async function activeSale(db: DbOrTx, placementId: string, now = new Date
 }
 
 type RewardRates = { pointsPerUsd: string; fullPointsPerUsd: string | null };
+type PayoutTerms = RewardRates & { rewardInPayout: boolean };
 
 /**
  * Points for a publisher payout before any currency sale. A campaign's own user share replaces
@@ -67,6 +68,17 @@ export function rewardMultiplier(placement: RewardRates, userShareBps: number | 
   const normal = Number(placement.pointsPerUsd);
   if (userShareBps === null || placement.fullPointsPerUsd === null || normal === 0) return 1;
   return Math.round((userShareBps * Number(placement.fullPointsPerUsd)) / normal) / 10_000;
+}
+
+/**
+ * The payout and multiplier a publisher is told. Publishers that compute rewards as payout × their
+ * own rate get the multiplier inside the payout (and a multiplier of 1, so it never counts twice).
+ * What the publisher really earns is always the unscaled payout in the ledger.
+ */
+export function reportedPayout(placement: PayoutTerms, publisherPayout: bigint, userShareBps: number | null): { payout: bigint; multiplier: number } {
+  const multiplier = rewardMultiplier(placement, userShareBps);
+  if (!placement.rewardInPayout) return { payout: publisherPayout, multiplier };
+  return { payout: (publisherPayout * BigInt(Math.round(multiplier * 10_000))) / 10_000n, multiplier: 1 };
 }
 
 /**

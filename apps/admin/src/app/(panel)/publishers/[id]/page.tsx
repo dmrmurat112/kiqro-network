@@ -9,7 +9,7 @@ import { createPlacementAction, createPublisherUserAction, resendPublisherInvite
 
 export const dynamic = 'force-dynamic';
 
-type Defaults = { name: string; currencyName: string; pointsPerUsd: string; revsharePercent: string; userSharePercent: string; postbackUrl: string; status: string };
+type Defaults = { name: string; currencyName: string; pointsPerUsd: string; revsharePercent: string; userSharePercent: string; rewardInPayout: string; postbackUrl: string; status: string };
 
 function PlacementFields({ d }: { d: Defaults }) {
   return (
@@ -33,6 +33,13 @@ function PlacementFields({ d }: { d: Defaults }) {
       <label>
         Yukarıdaki puan kuruyla kullanıcıya yansıyan % (isteğe bağlı; kampanyaya özel kullanıcı payı için gerekli)
         <input name="userSharePercent" defaultValue={d.userSharePercent} placeholder="ör. 40" />
+      </label>
+      <label>
+        Yayıncı ödülü neye göre hesaplıyor?
+        <select name="rewardInPayout" defaultValue={d.rewardInPayout}>
+          <option value="no">Kiqro puanına göre</option>
+          <option value="yes">USD payına göre (× kendi kuru)</option>
+        </select>
       </label>
       <label>
         Durum
@@ -95,6 +102,7 @@ export default async function PublisherPage({ params }: { params: Promise<{ id: 
                 pointsPerUsd: p.pointsPerUsd.includes('.') ? p.pointsPerUsd.replace(/0+$/, '').replace(/\.$/, '') : p.pointsPerUsd,
                 revsharePercent: String(p.revshareBps / 100),
                 userSharePercent: String(placementUserShare(p) ?? ''),
+                rewardInPayout: p.rewardInPayout ? 'yes' : 'no',
                 postbackUrl: p.postbackUrl ?? '',
                 status: p.status,
               }}
@@ -152,7 +160,7 @@ export default async function PublisherPage({ params }: { params: Promise<{ id: 
       <div className="card">
         <h2>Yeni placement</h2>
         <ActionForm action={createPlacementAction.bind(null, id)} submitLabel="Oluştur" resetOnSuccess>
-          <PlacementFields d={{ name: '', currencyName: 'Puan', pointsPerUsd: '1000', revsharePercent: '70', userSharePercent: '', postbackUrl: '', status: 'active' }} />
+          <PlacementFields d={{ name: '', currencyName: 'Puan', pointsPerUsd: '1000', revsharePercent: '70', userSharePercent: '', rewardInPayout: 'no', postbackUrl: '', status: 'active' }} />
         </ActionForm>
       </div>
     </>

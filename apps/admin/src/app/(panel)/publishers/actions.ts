@@ -11,6 +11,7 @@ const placementFields = (form: FormData) => ({
   pointsPerUsd: field(form, 'pointsPerUsd'),
   revsharePercent: field(form, 'revsharePercent'),
   userSharePercent: field(form, 'userSharePercent'),
+  rewardInPayout: field(form, 'rewardInPayout') as 'no',
   postbackUrl: field(form, 'postbackUrl'),
   status: field(form, 'status') as 'active',
 });

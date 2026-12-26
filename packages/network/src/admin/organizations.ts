@@ -226,6 +226,8 @@ export const placementInput = z.object({
   revsharePercent: z.string().trim().regex(/^\d{1,3}(\.\d{1,2})?$/, 'yüzde olmalı (ör. 70)'),
   /** Share of the publisher payout users get at the points rate above; empty = unknown. */
   userSharePercent: z.string().trim().regex(/^(\d{1,3}(\.\d{1,2})?)?$/, 'yüzde olmalı (ör. 40) ya da boş').default(''),
+  /** The publisher computes rewards from payout_usd, so campaign shares must reach it there. */
+  rewardInPayout: z.enum(['no', 'yes']).default('no'),
   postbackUrl,
   status: z.enum(['active', 'paused']).default('active'),
 });
@@ -267,6 +269,7 @@ export async function createPlacement(db: Db, actor: AdminUser, publisherOrgId: 
       currencyName: data.currencyName,
       pointsPerUsd: data.pointsPerUsd,
       fullPointsPerUsd: fullPointsPerUsd(data.pointsPerUsd, data.userSharePercent),
+      rewardInPayout: data.rewardInPayout === 'yes',
       revshareBps: percentToBps(data.revsharePercent),
       postbackUrl: data.postbackUrl,
     });
@@ -285,11 +288,11 @@ export async function updatePlacement(db: Db, actor: AdminUser, placementId: str
     const fullPoints = fullPointsPerUsd(data.pointsPerUsd, data.userSharePercent);
     await tx
       .update(placements)
-      .set({ name: data.name, currencyName: data.currencyName, pointsPerUsd: data.pointsPerUsd, fullPointsPerUsd: fullPoints, revshareBps, postbackUrl: data.postbackUrl, status: data.status })
+      .set({ name: data.name, currencyName: data.currencyName, pointsPerUsd: data.pointsPerUsd, fullPointsPerUsd: fullPoints, rewardInPayout: data.rewardInPayout === 'yes', revshareBps, postbackUrl: data.postbackUrl, status: data.status })
       .where(eq(placements.id, placementId));
     await audit(tx, actor.id, 'placement.update', 'placement', placementId, {
-      before: { revshareBps: before.revshareBps, pointsPerUsd: before.pointsPerUsd, fullPointsPerUsd: before.fullPointsPerUsd, postbackUrl: before.postbackUrl, status: before.status },
-      after: { revshareBps, pointsPerUsd: data.pointsPerUsd, fullPointsPerUsd: fullPoints, postbackUrl: data.postbackUrl, status: data.status },
+      before: { revshareBps: before.revshareBps, pointsPerUsd: before.pointsPerUsd, fullPointsPerUsd: before.fullPointsPerUsd, rewardInPayout: before.rewardInPayout, postbackUrl: before.postbackUrl, status: before.status },
+      after: { revshareBps, pointsPerUsd: data.pointsPerUsd, fullPointsPerUsd: fullPoints, rewardInPayout: data.rewardInPayout === 'yes', postbackUrl: data.postbackUrl, status: data.status },
     });
   });
 }

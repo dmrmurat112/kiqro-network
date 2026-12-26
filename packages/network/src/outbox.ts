@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm';
 import { fillMacros, formatMicros, sign } from '@kiqro/core';
 import { newId, schema, type Db, type DbOrTx } from '@kiqro/db';
-import { postbackMacros, rewardMultiplier } from './publisher/tools.ts';
+import { postbackMacros, reportedPayout } from './publisher/tools.ts';
 
 const { campaignTasks, campaigns, clicks, conversions, placements, publisherPostbacks } = schema;
 
@@ -34,12 +34,13 @@ export async function enqueuePublisherPostback(db: DbOrTx, conversionId: string,
   const { conversion, placement, campaign, task, click } = row;
   const status = kind === 'credit' ? 1 : 2;
   const amount = conversion.userRewardPoints.toString();
+  const reported = reportedPayout(placement, conversion.publisherPayout, click.userShareBps);
   const url = fillMacros(template, {
     ...postbackMacros({
       userId: conversion.publisherUserId,
       amount,
-      payoutUsd: formatMicros(conversion.publisherPayout),
-      rewardMultiplier: rewardMultiplier(placement, click.userShareBps),
+      payoutUsd: formatMicros(reported.payout),
+      rewardMultiplier: reported.multiplier,
       transactionId: conversion.id,
       offerId: campaign.id,
       offerName: campaign.title.en ?? Object.values(campaign.title)[0] ?? '',

@@ -1,0 +1,1 @@
+ALTER TABLE "placements" ADD COLUMN "reward_in_payout" boolean DEFAULT false NOT NULL;

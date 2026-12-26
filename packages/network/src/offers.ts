@@ -3,7 +3,7 @@ import { applyBps, formatMicros, sign, verify } from '@kiqro/core';
 import { schema, type Db } from '@kiqro/db';
 import { acceptsNewUsers, priceFor } from './campaigns.ts';
 import { parseRisk, signedParts } from './clicks.ts';
-import { activeSale, basePoints, isUserBanned, multiplyPoints, rewardMultiplier, saleMultiplierAt } from './publisher/tools.ts';
+import { activeSale, basePoints, isUserBanned, multiplyPoints, reportedPayout, saleMultiplierAt } from './publisher/tools.ts';
 
 const { campaignTasks, campaigns, clicks, conversions, placements, products } = schema;
 
@@ -212,7 +212,7 @@ export async function listOffers(db: Db, input: OffersInput): Promise<{ ok: true
         seq: task.seq,
         name: pick(task.displayName, input.lang),
         timeLimitDays: task.timeLimitDays,
-        payoutUsd: formatMicros(payout),
+        payoutUsd: formatMicros(reportedPayout(placement, payout, userShareBps).payout),
         rewardPoints: points.toString(),
         state: done ? STATE[done.status]! : 'open',
       });
@@ -237,7 +237,7 @@ export async function listOffers(db: Db, input: OffersInput): Promise<{ ok: true
       isNew: now.getTime() - (campaign.reviewedAt ?? campaign.createdAt).getTime() <= 14 * DAY_MS,
       clickUrl: `${input.trackingBaseUrl}/c/${campaign.id}?${clickParams}`,
       totalRewardPoints: total.toString(),
-      rewardMultiplier: rewardMultiplier(placement, userShareBps),
+      rewardMultiplier: reportedPayout(placement, 0n, userShareBps).multiplier,
       started,
       completed: tasks.every((t) => t.state === 'credited'),
       tasks,
